@@ -113,6 +113,53 @@ const cnUsageCellStubs = {
 }
 
 describe('AccountUsageCell', () => {
+  it('shows small nonzero Antigravity quota usage', async () => {
+    getUsage.mockResolvedValue({
+      antigravity_quota: {
+        'claude-sonnet-4-5': { utilization: 0.021136, reset_time: '2026-10-21T01:00:00Z' }
+      }
+    })
+    const wrapper = mount(AccountUsageCell, {
+      props: { account: makeAccount({ id: 6401 }) },
+      global: { stubs: { AccountQuotaInfo: true } }
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('0.02%')
+    wrapper.unmount()
+  })
+
+  it('shows Antigravity local usage and separate account/user costs when the upstream query fails', async () => {
+    getUsage.mockRejectedValue(new Error('upstream quota unavailable'))
+    const wrapper = mount(AccountUsageCell, {
+      props: {
+        account: makeAccount({ id: 6401 }),
+        todayStats: { requests: 56, tokens: 5715898, cost: 2.6253228, user_cost: 0.003426 }
+      },
+      global: { stubs: { AccountQuotaInfo: true } }
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('56 req')
+    expect(wrapper.find('[title="usage.accountBilled"]').text()).toBe('A $2.63')
+    expect(wrapper.find('[title="usage.userBilled"]').text()).toBe('· U $0.00')
+    wrapper.unmount()
+  })
+
+  it('renders zero local usage without inventing a user cost', async () => {
+    getUsage.mockResolvedValue({})
+    const wrapper = mount(AccountUsageCell, {
+      props: {
+        account: makeAccount({ id: 6402 }),
+        todayStats: { requests: 0, tokens: 0, cost: 0 }
+      },
+      global: { stubs: { AccountQuotaInfo: true } }
+    })
+    await flushPromises()
+    expect(wrapper.text()).toContain('0 req')
+    expect(wrapper.find('[title="usage.accountBilled"]').text()).toBe('A $0.00')
+    expect(wrapper.find('[title="usage.userBilled"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it.each([
     ['anthropic', 'oauth'], ['anthropic', 'setup-token'], ['gemini', 'oauth'], ['gemini', 'apikey']
   ] as const)('refreshes %s %s snapshots without forcing upstream reads and reuses the new cache', async (platform, type) => {
@@ -131,6 +178,61 @@ describe('AccountUsageCell', () => {
     await wrapper.setProps({ account: { ...next, updated_at: 'unrelated', current_concurrency: 3 } })
     await flushPromises()
     expect(getUsage).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it('refetches Gemini usage when the account quota tier changes', async () => {
+    const account = makeAccount({ id: 98210, platform: 'gemini', type: 'oauth', credentials: { oauth_type: 'google_one', tier_id: 'google_ai_pro' } })
+    getUsage.mockResolvedValue({ gemini_shared_daily: { utilization: 31 } })
+    const wrapper = mount(AccountUsageCell, { props: { account } })
+    await flushPromises()
+    expect(getUsage).toHaveBeenCalledTimes(1)
+    expect(getUsage).toHaveBeenLastCalledWith(account.id)
+    await wrapper.setProps({ account: { ...account, credentials: { ...account.credentials, tier_id: 'google_ai_ultra' } } })
+    await flushPromises()
+    expect(getUsage).toHaveBeenCalledTimes(2)
+    expect(getUsage).toHaveBeenLastCalledWith(account.id)
+    wrapper.unmount()
+  })
+
+  it.each([false, true])('sends one usage request when a relay Gemini base_url becomes the official one (batch %s)', async (batch) => {
+    const requestBatchedUsage = vi.fn()
+    const relayAccount = (baseUrl: string) => makeAccount({
+      id: 98220,
+      platform: 'gemini',
+      type: 'apikey',
+      credentials: { base_url: baseUrl, tier_id: 'aistudio_free' }
+    })
+    const wrapper = mount(AccountUsageCell, {
+      props: { account: relayAccount('https://relay.example'), ...(batch ? { requestBatchedUsage } : {}) }
+    })
+    const calls = () => (batch ? requestBatchedUsage.mock.calls.length : getUsage.mock.calls.length)
+    await flushPromises()
+    const before = calls()
+    await wrapper.setProps({ account: relayAccount('https://generativelanguage.googleapis.com') })
+    await flushPromises()
+    expect(calls() - before).toBe(1)
+    if (!batch) expect(getUsage).toHaveBeenLastCalledWith(98220)
+    wrapper.unmount()
+  })
+
+  it.each([false, true])('sends no usage request when one relay Gemini base_url becomes another (batch %s)', async (batch) => {
+    const requestBatchedUsage = vi.fn()
+    const relayAccount = (baseUrl: string) => makeAccount({
+      id: 98230,
+      platform: 'gemini',
+      type: 'apikey',
+      credentials: { base_url: baseUrl, tier_id: 'aistudio_free' }
+    })
+    const wrapper = mount(AccountUsageCell, {
+      props: { account: relayAccount('https://relay.example'), ...(batch ? { requestBatchedUsage } : {}) }
+    })
+    const calls = () => (batch ? requestBatchedUsage.mock.calls.length : getUsage.mock.calls.length)
+    await flushPromises()
+    const before = calls()
+    await wrapper.setProps({ account: relayAccount('https://relay2.example') })
+    await flushPromises()
+    expect(calls()).toBe(before)
     wrapper.unmount()
   })
 
@@ -665,110 +767,6 @@ describe('AccountUsageCell', () => {
 
     expect(wrapper.text()).toContain('admin.accounts.aiCreditsBalance')
     expect(wrapper.text()).toContain('25')
-  })
-
-  async function mountAntigravityQuotaCell(
-    quota: Record<string, { utilization: number; reset_time?: string }>
-  ) {
-    getUsage.mockResolvedValue({ antigravity_quota: quota })
-    const wrapper = mount(AccountUsageCell, {
-      props: {
-        account: makeAccount({
-          id: 1100,
-          platform: 'antigravity',
-          type: 'oauth',
-          extra: {}
-        })
-      },
-      global: {
-        stubs: {
-          UsageProgressBar: {
-            props: ['label', 'utilization', 'resetsAt', 'color'],
-            template: '<div class="usage-bar">{{ label }}|{{ utilization }}|{{ resetsAt }}</div>'
-          },
-          AccountQuotaInfo: true
-        }
-      }
-    })
-    await flushPromises()
-    return wrapper
-  }
-
-  it('Antigravity 共享配额桶渲染 Gemini / Claude 各 5h + 7d', async () => {
-    const wrapper = await mountAntigravityQuotaCell({
-      'gemini-5h': { utilization: 40, reset_time: '2026-03-01T10:00:00Z' },
-      'gemini-weekly': { utilization: 15, reset_time: '2026-03-05T10:00:00Z' },
-      '3p-5h': { utilization: 60, reset_time: '2026-03-01T11:00:00Z' },
-      '3p-weekly': { utilization: 100, reset_time: '2026-03-06T10:00:00Z' },
-      // 模型级配额同时存在时也不应回退到模型族视图
-      'gemini-3-pro-high': { utilization: 99, reset_time: '2026-03-01T09:00:00Z' }
-    })
-
-    const text = wrapper.text()
-    expect(text).toContain('admin.accounts.usageWindow.geminiQuotaGroup')
-    expect(text).toContain('5h|40|2026-03-01T10:00:00Z')
-    expect(text).toContain('7d|15|2026-03-05T10:00:00Z')
-    expect(text).toContain('admin.accounts.usageWindow.claude')
-    expect(text).toContain('5h|60|2026-03-01T11:00:00Z')
-    expect(text).toContain('7d|100|2026-03-06T10:00:00Z')
-    // 回退视图的旧模型族标签不应出现
-    expect(text).not.toContain('admin.accounts.usageWindow.gemini3Pro')
-    expect(text).not.toContain('admin.accounts.usageWindow.gemini3Flash')
-    expect(wrapper.find('[data-test="antigravity-quota-group-gemini"]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="antigravity-quota-group-claude"]').exists()).toBe(true)
-  })
-
-  it('Antigravity 周配额耗尽时该组只渲染 7d 条', async () => {
-    const wrapper = await mountAntigravityQuotaCell({
-      '3p-weekly': { utilization: 100, reset_time: '2026-03-06T10:00:00Z' }
-    })
-
-    const text = wrapper.text()
-    expect(text).toContain('7d|100|2026-03-06T10:00:00Z')
-    expect(text).not.toContain('5h|')
-    expect(wrapper.find('[data-test="antigravity-quota-group-claude"]').exists()).toBe(true)
-    expect(wrapper.find('[data-test="antigravity-quota-group-gemini"]').exists()).toBe(false)
-  })
-
-  it('Antigravity 未识别的配额桶不会新增分组', async () => {
-    const wrapper = await mountAntigravityQuotaCell({
-      'foo-weekly': { utilization: 50, reset_time: '2026-03-06T10:00:00Z' },
-      'gemini-3-pro-high': { utilization: 30, reset_time: '2026-03-02T10:00:00Z' }
-    })
-
-    expect(wrapper.find('[data-test="antigravity-quota-group-foo"]').exists()).toBe(false)
-    expect(wrapper.find('[data-test="antigravity-quota-group-gemini"]').exists()).toBe(false)
-    // 无活跃摘要桶 -> 回退视图；未知桶 key 不参与模型族聚合
-    expect(wrapper.text()).toContain('admin.accounts.usageWindow.gemini3Pro|30|2026-03-02T10:00:00Z')
-  })
-
-  it('Antigravity 回退视图按模型族前缀动态聚合新模型', async () => {
-    const wrapper = await mountAntigravityQuotaCell({
-      'gemini-4-argon-high': { utilization: 30, reset_time: '2026-03-02T10:00:00Z' },
-      'gemini-3.8-flash-high': { utilization: 55, reset_time: '2026-03-03T10:00:00Z' },
-      'claude-opus-5-5': { utilization: 70, reset_time: '2026-03-04T10:00:00Z' }
-    })
-
-    const text = wrapper.text()
-    expect(text).toContain('admin.accounts.usageWindow.gemini3Pro|30|2026-03-02T10:00:00Z')
-    expect(text).toContain('admin.accounts.usageWindow.gemini3Flash|55|2026-03-03T10:00:00Z')
-    expect(text).toContain('admin.accounts.usageWindow.claude|70|2026-03-04T10:00:00Z')
-    expect(text).not.toContain('admin.accounts.usageWindow.gemini3Image')
-  })
-
-  it('Antigravity OAuth 展示主动查询按钮并可点击触发查询', async () => {
-    const wrapper = await mountAntigravityQuotaCell({
-      'gemini-5h': { utilization: 40, reset_time: '2026-03-01T10:00:00Z' }
-    })
-
-    const btn = wrapper.find('[data-test="antigravity-active-query-btn-1100"]')
-    expect(btn.exists()).toBe(true)
-    expect(btn.text()).toContain('admin.accounts.usageWindow.activeQuery')
-
-    await btn.trigger('click')
-    await flushPromises()
-
-    expect(getUsage).toHaveBeenCalledWith(1100, 'active', true)
   })
 
 

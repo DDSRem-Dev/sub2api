@@ -87,7 +87,7 @@ func TestBuildUsageInfo_BasicModels(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfoWithSummary(modelsResp, "g1-pro-tier", "PRO", nil, nil)
+	info := fetcher.buildUsageInfo(modelsResp, "g1-pro-tier", "PRO", nil)
 
 	// 基本字段
 	require.NotNil(t, info.UpdatedAt, "UpdatedAt should be set")
@@ -99,12 +99,12 @@ func TestBuildUsageInfo_BasicModels(t *testing.T) {
 
 	sonnetQuota := info.AntigravityQuota["claude-sonnet-4-20250514"]
 	require.NotNil(t, sonnetQuota)
-	require.Equal(t, 25, sonnetQuota.Utilization) // (1 - 0.75) * 100 = 25
+	require.Equal(t, 25.0, sonnetQuota.Utilization) // (1 - 0.75) * 100 = 25
 	require.Equal(t, "2026-03-08T12:00:00Z", sonnetQuota.ResetTime)
 
 	geminiQuota := info.AntigravityQuota["gemini-2.5-pro"]
 	require.NotNil(t, geminiQuota)
-	require.Equal(t, 50, geminiQuota.Utilization) // (1 - 0.50) * 100 = 50
+	require.Equal(t, 50.0, geminiQuota.Utilization) // (1 - 0.50) * 100 = 50
 	require.Equal(t, "2026-03-08T15:00:00Z", geminiQuota.ResetTime)
 
 	// AntigravityQuotaDetails
@@ -147,7 +147,7 @@ func TestBuildUsageInfo_DeprecatedModels(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfoWithSummary(modelsResp, "", "", nil, nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	require.Len(t, info.ModelForwardingRules, 2)
 	require.Equal(t, "claude-sonnet-4-20250514", info.ModelForwardingRules["claude-3-sonnet-20240229"])
@@ -165,7 +165,7 @@ func TestBuildUsageInfo_NoDeprecatedModels(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfoWithSummary(modelsResp, "", "", nil, nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	require.Nil(t, info.ModelForwardingRules, "ModelForwardingRules should be nil when no deprecated models")
 }
@@ -177,7 +177,7 @@ func TestBuildUsageInfo_EmptyModels(t *testing.T) {
 		Models: map[string]antigravity.ModelInfo{},
 	}
 
-	info := fetcher.buildUsageInfoWithSummary(modelsResp, "", "", nil, nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	require.NotNil(t, info)
 	require.NotNil(t, info.AntigravityQuota)
@@ -199,7 +199,7 @@ func TestBuildUsageInfo_ModelWithNilQuotaInfo(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfoWithSummary(modelsResp, "", "", nil, nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	require.NotNil(t, info)
 	require.Empty(t, info.AntigravityQuota, "models with nil QuotaInfo should be skipped")
@@ -228,7 +228,7 @@ func TestBuildUsageInfo_FiveHourPriorityOrder(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfoWithSummary(modelsResp, "", "", nil, nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	require.NotNil(t, info.FiveHour, "FiveHour should be set when a priority model exists")
 	// claude-sonnet-4-20250514 is first in priority list, so it should be used
@@ -257,7 +257,7 @@ func TestBuildUsageInfo_FiveHourFallbackToClaude4(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfoWithSummary(modelsResp, "", "", nil, nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	require.NotNil(t, info.FiveHour)
 	expectedUtilization := (1.0 - 0.60) * 100 // 40
@@ -283,7 +283,7 @@ func TestBuildUsageInfo_FiveHourFallbackToGemini(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfoWithSummary(modelsResp, "", "", nil, nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	require.NotNil(t, info.FiveHour)
 	expectedUtilization := (1.0 - 0.30) * 100 // 70
@@ -304,7 +304,7 @@ func TestBuildUsageInfo_FiveHourNoPriorityModel(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfoWithSummary(modelsResp, "", "", nil, nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	require.Nil(t, info.FiveHour, "FiveHour should be nil when no priority model exists")
 }
@@ -323,7 +323,7 @@ func TestBuildUsageInfo_FiveHourWithEmptyResetTime(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfoWithSummary(modelsResp, "", "", nil, nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	require.NotNil(t, info.FiveHour)
 	require.Nil(t, info.FiveHour.ResetsAt, "ResetsAt should be nil when ResetTime is empty")
@@ -344,11 +344,11 @@ func TestBuildUsageInfo_FullUtilization(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfoWithSummary(modelsResp, "", "", nil, nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 
 	quota := info.AntigravityQuota["claude-sonnet-4-20250514"]
 	require.NotNil(t, quota)
-	require.Equal(t, 100, quota.Utilization)
+	require.Equal(t, 100.0, quota.Utilization)
 }
 
 func TestBuildUsageInfo_ZeroUtilization(t *testing.T) {
@@ -364,10 +364,34 @@ func TestBuildUsageInfo_ZeroUtilization(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfoWithSummary(modelsResp, "", "", nil, nil)
+	info := fetcher.buildUsageInfo(modelsResp, "", "", nil)
 	quota := info.AntigravityQuota["claude-sonnet-4-20250514"]
 	require.NotNil(t, quota)
-	require.Equal(t, 0, quota.Utilization)
+	require.Equal(t, 0.0, quota.Utilization)
+}
+
+func TestBuildUsageInfo_PreservesQuotaPrecision(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		remaining float64
+		used      float64
+	}{
+		{name: "below one percent", remaining: 0.99978864, used: 0.021136},
+		{name: "fractional percent", remaining: 0.98016745, used: 1.983255},
+		{name: "below display precision", remaining: 0.99999999, used: 0.000001},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fetcher := &AntigravityQuotaFetcher{}
+			info := fetcher.buildUsageInfo(&antigravity.FetchAvailableModelsResponse{
+				Models: map[string]antigravity.ModelInfo{
+					"claude-sonnet-4-20250514": {QuotaInfo: &antigravity.ModelQuotaInfo{RemainingFraction: tt.remaining}},
+				},
+			}, "", "", nil)
+			quota := info.AntigravityQuota["claude-sonnet-4-20250514"]
+			require.NotNil(t, quota)
+			require.InDelta(t, tt.used, quota.Utilization, 0.00000001)
+		})
+	}
 }
 
 func TestBuildUsageInfo_AICredits(t *testing.T) {
@@ -388,7 +412,7 @@ func TestBuildUsageInfo_AICredits(t *testing.T) {
 		},
 	}
 
-	info := fetcher.buildUsageInfoWithSummary(modelsResp, "g1-pro-tier", "PRO", loadResp, nil)
+	info := fetcher.buildUsageInfo(modelsResp, "g1-pro-tier", "PRO", loadResp)
 
 	require.Len(t, info.AICredits, 1)
 	require.Equal(t, "GOOGLE_ONE_AI", info.AICredits[0].CreditType)
@@ -582,7 +606,7 @@ func TestFetchQuota_QueriesForwardEndpoint(t *testing.T) {
 		planType        string
 		envOverride     string
 		wantDaily       bool
-		wantUtilization int
+		wantUtilization float64
 		wantGroupUtil   float64
 	}{
 		{
