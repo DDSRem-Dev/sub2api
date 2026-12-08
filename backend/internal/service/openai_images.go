@@ -285,15 +285,6 @@ func (s *OpenAIGatewayService) ParseOpenAIImagesRequest(c *gin.Context, body []b
 	req.RequiredCapability = classifyOpenAIImagesCapability(req)
 	if arkRequest {
 		req.RequiredCapability = OpenAIImagesCapabilityAPIKey
-		image := gjson.GetBytes(body, "image")
-		if image.Type == gjson.String {
-			req.InputImageURLs = append(req.InputImageURLs, image.String())
-		}
-		if image.IsArray() {
-			for _, item := range image.Array() {
-				req.InputImageURLs = append(req.InputImageURLs, item.String())
-			}
-		}
 	}
 	return req, nil
 }
