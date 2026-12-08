@@ -158,7 +158,9 @@ func TestArkTranslationUsesResponsesAndPreservesOptions(t *testing.T) {
 
 func TestArkResponsesPreservesClientStateFields(t *testing.T) {
 	body := []byte(`{"model":"doubao-seed-2-1-lite-260915","store":true,"previous_response_id":"resp_previous","input":"Continue"}`)
-	require.Equal(t, body, normalizeDeepSeekResponsesRequestBody(arkTestAccount(), body))
+	got, err := normalizeDeepSeekResponsesRequestBody(arkTestAccount(), body)
+	require.NoError(t, err)
+	require.Equal(t, body, got)
 }
 
 func TestArkImagesPreserveNativeFieldsAndCountSuccessfulOutputs(t *testing.T) {
