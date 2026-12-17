@@ -117,17 +117,27 @@ func TestHandleUpstreamError_KimiEngineOverloadedUsesShortCooldown(t *testing.T)
 		"engine overload 429 must cool down seconds, not to the 5h window reset")
 }
 
-// 护栏同样适用于 Kimi：快照显示窗口已接近耗尽时，过载文案也仍冷却到窗口重置点。
+// Kimi 窗口耗尽时，过载文案仍按快照冷却，并遵守本分支的两小时上限。
 func TestHandleUpstreamError_KimiEngineOverloadedWithExhaustedSnapshotKeepsWindowCooldown(t *testing.T) {
-	repo := &rateLimitAccountRepoStub{}
-	service := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
-	account := newKimiCodingPlanAccount(100, 40, 3*time.Hour)
+	for _, tc := range []struct {
+		name    string
+		resetIn time.Duration
+		want    time.Duration
+	}{
+		{"window reset", 90 * time.Minute, 90 * time.Minute},
+		{"capped window", 3 * time.Hour, 2 * time.Hour},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &rateLimitAccountRepoStub{}
+			service := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
+			account := newKimiCodingPlanAccount(100, 40, tc.resetIn)
 
-	runZhipu429(service, account, kimiEngineOverloadedBody)
+			runZhipu429(service, account, kimiEngineOverloadedBody)
 
-	require.Equal(t, 1, repo.rateLimitedCalls)
-	require.WithinDuration(t, time.Now().Add(3*time.Hour), repo.lastRateLimitedAt, time.Minute,
-		"an exhausted window must keep the window cooldown")
+			require.Equal(t, 1, repo.rateLimitedCalls)
+			require.WithinDuration(t, time.Now().Add(tc.want), repo.lastRateLimitedAt, time.Minute)
+		})
+	}
 }
 
 // 快照显示窗口已耗尽时，即使文案是限频，也仍然冷却到窗口重置点（护栏）。
