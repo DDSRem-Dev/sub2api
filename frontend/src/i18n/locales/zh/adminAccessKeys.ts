@@ -29,6 +29,7 @@ export default {
   "groups": "分组（可多选）",
   "includeUngrouped": "包含未分组账户",
   "accountTypes": "账户类型（仅限制账户操作，未选表示无账户权限）",
+  "platformNames": { "ark": "火山方舟 (Ark)" },
   "platforms": "平台（可多选，未选表示不限平台）",
   "accountOperations": "允许的账户操作",
   "groupOperations": "允许的分组操作（受上方分组与平台限制）",

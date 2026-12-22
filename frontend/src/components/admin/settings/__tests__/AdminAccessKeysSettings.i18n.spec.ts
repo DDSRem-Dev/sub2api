@@ -59,8 +59,10 @@ describe('管理员密钥英文体验', () => {
     await wrapper.get('[data-test="name"]').setValue('Example key')
     await wrapper.get('[data-test="full-access"]').setValue(true)
     await wrapper.get('[data-test="full-access-phrase"]').setValue('开启全权访问')
+    expect(wrapper.get('option[value="ark"]').text()).toBe('火山方舟 (Ark)')
     i18n.global.locale.value = 'en'
     await flushPromises()
+    expect(wrapper.get('option[value="ark"]').text()).toBe('Volcengine Ark')
     expect(wrapper.find('[data-test="full-access-phrase"]').exists()).toBe(false)
     expect(wrapper.get<HTMLInputElement>('[data-test="full-access"]').element.checked).toBe(false)
     expect(wrapper.text()).not.toMatch(/[\u3400-\u9fff]/u)

@@ -29,6 +29,7 @@ export default {
   "groups": "Groups (multiple selection)",
   "includeUngrouped": "Include ungrouped accounts",
   "accountTypes": "Account types (account operations only; none means no account access)",
+  "platformNames": { "ark": "Volcengine Ark" },
   "platforms": "Platforms (multiple selection; empty allows all)",
   "accountOperations": "Allowed account operations",
   "groupOperations": "Allowed group operations (restricted by the groups and platforms above)",
