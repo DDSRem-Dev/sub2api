@@ -58,9 +58,18 @@ describe("groups image pricing platform support", () => {
     expect(getVideoPricePlaceholder("grok", "video_price_1080p")).toBe("0.25");
   });
 
-  it("keeps non-Grok image placeholders on the generic image card", () => {
+  it("leaves Ark image prices unset until configured", () => {
+    for (const tier of ["image_price_1k", "image_price_2k", "image_price_4k", "image_price_8k"] as const) {
+      expect(getImagePricePlaceholder("ark", tier)).toBe("");
+      expect(getDefaultImagePreviewPrice("ark", tier)).toBeNull();
+    }
+  });
+
+  it("uses generic image placeholders for OpenAI", () => {
     expect(getImagePricePlaceholder("openai", "image_price_1k")).toBe("0.134");
     expect(getDefaultImagePreviewPrice("openai", "image_price_2k")).toBe(0.201);
+    expect(getImagePricePlaceholder("openai", "image_price_8k")).toBe("");
+    expect(getDefaultImagePreviewPrice("openai", "image_price_8k")).toBeNull();
     expect(getDefaultVideoPreviewPrice("openai", "video_price_480p")).toBeNull();
   });
 });
